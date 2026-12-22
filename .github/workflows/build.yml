@@ -1,54 +1,43 @@
 name: Build APK
-
 on:
   push:
-    branches: [ main, master ]
   workflow_dispatch:
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
+      - name: Extract zip
+        run: |
+          ZIP=$(find . -name '*.zip' -not -path './.git/*' | sort -V | tail -n 1)
+          if [ -n "$ZIP" ]; then
+            echo "Extracting $ZIP"
+            rm -rf _proj
+            unzip -q -o "$ZIP" -d _proj
+          else
+            echo "No zip found, using the files in the repo"
+          fi
       - name: Find project
         run: |
-          if [ -f settings.gradle.kts ]; then
-            echo "PROJ=." >> "$GITHUB_ENV"
-          else
-            BEST=""; BEST_T=0
-            for z in $(git ls-files '*.zip'); do
-              t=$(git log -1 --format=%ct -- "$z")
-              if [ "$t" -gt "$BEST_T" ]; then BEST="$z"; BEST_T="$t"; fi
-            done
-            if [ -z "$BEST" ]; then echo "No settings.gradle.kts and no .zip found in the repo"; exit 1; fi
-            echo "Using $BEST"
-            mkdir -p _proj
-            unzip -q "$BEST" -d _proj
-            S=$(find _proj -name settings.gradle.kts | head -1)
-            if [ -z "$S" ]; then echo "No settings.gradle.kts inside $BEST"; exit 1; fi
-            echo "PROJ=$(dirname "$S")" >> "$GITHUB_ENV"
-          fi
-
+          DIR=.
+          if [ -d _proj ]; then DIR=_proj; fi
+          FILE=$(find "$DIR" -name 'settings.gradle*' | head -n 1)
+          if [ -z "$FILE" ]; then echo "No settings.gradle found"; exit 1; fi
+          echo "PROJ=$(dirname "$FILE")" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
-
+          java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.7
-
+          gradle-version: '8.9'
       - name: Build debug APK
         run: |
           cd "$PROJ"
-          gradle assembleDebug --no-daemon
-          mkdir -p "$GITHUB_WORKSPACE/out"
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/out/"
-
+          gradle :app:assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: GymWidget-APK
-          path: out/app-debug.apk
+          name: debug-apk
+          path: ${{ env.PROJ }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          
