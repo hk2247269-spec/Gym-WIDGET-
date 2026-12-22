@@ -32,9 +32,23 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Build debug APK
+        shell: bash
         run: |
           cd "$PROJ"
-          gradle :app:assembleDebug --stacktrace
+          gradle :app:assembleDebug 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+      - name: Show errors
+        if: failure()
+        run: |
+          {
+            echo '### Build errors'
+            echo '```'
+            if [ -f build.log ]; then
+              grep '^e: ' build.log | sed 's#file://.*/_proj/##' || tail -n 30 build.log
+            else
+              echo 'Build did not start'
+            fi
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: debug-apk
